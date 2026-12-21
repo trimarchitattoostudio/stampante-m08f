@@ -407,6 +407,7 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
       <div class="noitem sel-none-img">Tocca un'immagine sul foglio per cambiarne lo stile.</div>
       <div class="sel-need-img">
         <div class="seg" role="group" aria-label="Stile di stampa" id="modeSeg">
+          <button data-mode="photo" aria-pressed="false">Fotografico</button>
           <button data-mode="orig" aria-pressed="false">Originale</button>
           <button data-mode="line" aria-pressed="true">Linee</button>
           <button data-mode="thresh" aria-pressed="false">Nero</button>
@@ -418,6 +419,15 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
           <label class="l" for="thick">Spessore linea <output id="thickV">1</output></label><input id="thick" type="range" min="0" max="4" value="1">
           <label class="l" for="smooth">Pulizia <output id="smoothV">1</output></label><input id="smooth" type="range" min="0" max="4" value="1">
           <label class="l" for="fill">Riempi le zone scure <output id="fillV">0</output></label><input id="fill" type="range" min="0" max="100" value="0">
+        </div>
+        <div id="photoOpts" class="hidden">
+          <p class="help">Per stencil realistici: tiene le ombre leggibili e i dettagli chiari. La stampante fa solo punti neri, quindi i grigi diventano punti finissimi: regola finché l'anteprima è come la vuoi.</p>
+          <label class="l" for="pMax">Nero massimo <output id="pMaxV">80</output></label><input id="pMax" type="range" min="40" max="100" value="80">
+          <label class="l" for="pShadow">Apri le ombre <output id="pShadowV">40</output></label><input id="pShadow" type="range" min="0" max="100" value="40">
+          <label class="l" for="pLight">Dettagli chiari <output id="pLightV">40</output></label><input id="pLight" type="range" min="0" max="100" value="40">
+          <label class="l" for="pClar">Dettaglio nelle ombre <output id="pClarV">30</output></label><input id="pClar" type="range" min="0" max="100" value="30">
+          <label class="l" for="pEdge">Contorni pieni <output id="pEdgeV">50</output></label><input id="pEdge" type="range" min="0" max="100" value="50">
+          <p class="help">Ombre ancora troppo nere: abbassa “Nero massimo” o alza “Apri le ombre”. Dettagli chiari che spariscono: alza “Dettagli chiari”.</p>
         </div>
         <div id="threshOpts"><label class="l" for="thresh">Soglia del nero <output id="threshV">128</output></label><input id="thresh" type="range" min="10" max="245" value="128"></div>
         <label class="switch"><span>Inverti bianco e nero</span><input type="checkbox" id="invert"></label>
@@ -591,7 +601,7 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
     <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnExport">Esporta carte</button><button class="btn ghost sm" id="btnImport">Importa carte</button></div>
     <input type="file" id="fImport" accept="application/json,.json" class="sr" tabindex="-1">
   </div>
-  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.3 · software indipendente, non affiliato al produttore della stampante.</p>
+  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.4 · software indipendente, non affiliato al produttore della stampante.</p>
 </section>
 </main>
 
@@ -805,7 +815,7 @@ $('fImport').onchange=async e=>{ const f=e.target.files[0]; if(!f) return;
 
 /* ================= progetto: fogli + elementi ================= */
 const P = { sheet:'A4', customLen:300, cols:1, rows:1, overlap:0, marks:true, sheetNum:true, autoFit:true, items:[], sel:null, rec:null };
-const STYLE_DEFAULT = { mode:'line', detail:60, thick:1, smooth:1, fill:0, thresh:128, invert:false, bright:0, contrast:0, sharp:0, opacity:100, crop:{l:0,r:0,t:0,b:0} };
+const STYLE_DEFAULT = { pMax:80, pShadow:40, pLight:40, pClar:30, pEdge:50, mode:'line', detail:60, thick:1, smooth:1, fill:0, thresh:128, invert:false, bright:0, contrast:0, sharp:0, opacity:100, crop:{l:0,r:0,t:0,b:0} };
 const sheetWmm=()=> P.sheet==='CUSTOM'?HEAD/DPM:SHEETS[P.sheet].w;
 const sheetHmm=()=> P.sheet==='CUSTOM'?P.customLen:SHEETS[P.sheet].h;
 const sheetLabel=()=> P.sheet==='CUSTOM'?`rotolo ${P.customLen} mm`:SHEETS[P.sheet].label;
@@ -954,10 +964,19 @@ function processBits(it,W,H,scale){
   const S=it.style; let g=grayOf(it,W,H);
   const b=S.bright*1.28, c=S.contrast, f=(259*(c*2.55+255))/(255*(259-c*2.55));
   if(b||c) for(let i=0;i<g.length;i++) g[i]=clamp(f*(g[i]-128)+128+b,0,255);
-  const op=(S.opacity??100)/100, toneModes=S.mode==='orig'||S.mode==='dither'; if(op<1&&toneModes) for(let i=0;i<g.length;i++) g[i]=255-(255-g[i])*op;
+  const op=(S.opacity??100)/100, toneModes=S.mode==='orig'||S.mode==='dither'||S.mode==='photo'; if(op<1&&toneModes) for(let i=0;i<g.length;i++) g[i]=255-(255-g[i])*op;
   if(S.sharp>0){ const bl=boxBlur(g,W,H,Math.max(1,Math.round(2*scale))), k=S.sharp/40; for(let i=0;i<g.length;i++) g[i]=clamp(g[i]+(g[i]-bl[i])*k,0,255); }
   const out=new Uint8Array(W*H);
-  if(S.mode==='orig'){ // il disegno com'è: ogni punto scuro diventa nero pieno, niente puntinato
+  if(S.mode==='photo'){ // fotografico: ombre aperte, nero limitato, dettagli chiari, diffusione fine
+    const pMax=(S.pMax??80)/100, gam=1+(S.pShadow??40)/100*1.2, lt=(S.pLight??40)/100, cl=(S.pClar??30)/100*1.6, pe=(S.pEdge??50)/100;
+    const bl=boxBlur(g,W,H,Math.max(2,Math.round(10*scale))), ink=new Float32Array(W*H);
+    for(let i=0;i<g.length;i++){ const v=clamp(g[i]+cl*(g[i]-bl[i]),0,255); let k=1-v/255; if(k<0.025){ ink[i]=0; continue; }
+      k=Math.pow(k,gam); k+=lt*0.45*k*Math.pow(1-k,2)*4; ink[i]=clamp(k,0,1)*pMax; }
+    for(let y=0;y<H;y++){ const rtl=y&1; for(let xx=0;xx<W;xx++){ const x=rtl?W-1-xx:xx, i=y*W+x, o=ink[i], n=o>=0.5?1:0; out[i]=n; const er=o-n, d=rtl?-1:1;
+        if(x+d>=0&&x+d<W) ink[i+d]+=er*7/16; if(y+1<H){ if(x-d>=0&&x-d<W) ink[i+W-d]+=er*3/16; ink[i+W]+=er*5/16; if(x+d>=0&&x+d<W) ink[i+W+d]+=er/16; } } }
+    if(pe>0){ const s2=boxBlur(g,W,H,Math.max(1,Math.round(scale*0.7))), t=6+(1-pe)*40; // linee più scure dell'intorno: nere piene
+      for(let i=0;i<g.length;i++) if(bl[i]-s2[i]>t) out[i]=1; }
+  } else if(S.mode==='orig'){ // il disegno com'è: ogni punto scuro diventa nero pieno, niente puntinato
     for(let i=0;i<g.length;i++) out[i]=g[i]<128?1:0;
   } else if(S.mode==='thresh'){ for(let i=0;i<g.length;i++) out[i]=g[i]<S.thresh?1:0;
   } else if(S.mode==='dither'){ const e=Float32Array.from(g);
@@ -1182,6 +1201,7 @@ function syncSelUI(){
   if(isImg){ const S=it.style;
     if(S.opacity==null) S.opacity=100;
     ['detail','thick','smooth','fill','thresh','bright','contrast','sharp','opacity'].forEach(k=>{ $(k).value=S[k]; $(k+'V').textContent=S[k]; });
+    ['pMax','pShadow','pLight','pClar','pEdge'].forEach(k=>{ const v=S[k]??STYLE_DEFAULT[k]; $(k).value=v; $(k+'V').textContent=v; });
     [['cL','l'],['cR','r'],['cT','t'],['cB','b']].forEach(([id,k])=>{ $(id).value=S.crop[k]; $(id+'V').textContent=Math.round(S.crop[k])+'%'; });
     $('invert').checked=S.invert; syncMode(); }
   if(isText){ $('txt').value=it.text; $('font').value=it.font; $('txtSize').value=Math.round(it.size); $('txtSizeV').textContent=Math.round(it.size)+' mm'; }
@@ -1199,7 +1219,7 @@ function syncSelValues(){
 }
 function syncMode(){ const it=selItem(); if(!it||it.type!=='img') return; const m=it.style.mode;
   document.querySelectorAll('#modeSeg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));
-  $('lineOpts').classList.toggle('hidden',m!=='line'); $('threshOpts').classList.toggle('hidden',m!=='thresh'); $('origHelp').classList.toggle('hidden',m!=='orig'); }
+  $('lineOpts').classList.toggle('hidden',m!=='line'); $('threshOpts').classList.toggle('hidden',m!=='thresh'); $('origHelp').classList.toggle('hidden',m!=='orig'); $('photoOpts').classList.toggle('hidden',m!=='photo'); }
 $('wMm').onchange=withSel(it=>{ const v=clamp(+$('wMm').value||it.w,5,3000); if(it.type==='text'){ it.size*=v/it.w; measureText(it); } else { if(it.lock!==false) it.h*=v/it.w; it.w=v; } invalidate(it); });
 $('hMm').onchange=withSel(it=>{ const v=clamp(+$('hMm').value||it.h,5,3000); if(it.type==='text'){ it.size*=v/it.h; measureText(it); } else { if(it.lock!==false) it.w*=v/it.h; it.h=v; } invalidate(it); });
 $('lockAR').onchange=withSel(it=>{ it.lock=$('lockAR').checked; if(it.lock&&it.type==='img'){ it.h=it.w*itemAspect(it); invalidate(it); } });
@@ -1207,7 +1227,7 @@ $('angle').oninput=withSel(it=>{ it.angle=+$('angle').value; });
 $('posX').onchange=withSel(it=>{ it.cx=+$('posX').value; });
 $('posY').onchange=withSel(it=>{ it.cy=+$('posY').value; });
 function bindStyle(id,key,fmt){ const el=$(id); el.addEventListener('input',()=>{ const it=selItem(); if(!it||it.type!=='img') return; it.style[key]=+el.value; const o=$(id+'V'); if(o) o.textContent=fmt?fmt(+el.value):el.value; invalidate(it); }); }
-['detail','thick','smooth','fill','thresh','bright','contrast','sharp','opacity'].forEach(k=>bindStyle(k,k));
+['detail','thick','smooth','fill','thresh','bright','contrast','sharp','opacity','pMax','pShadow','pLight','pClar','pEdge'].forEach(k=>bindStyle(k,k));
 [['cL','l'],['cR','r'],['cT','t'],['cB','b']].forEach(([id,k])=>{ $(id).addEventListener('input',()=>{ const it=selItem(); if(!it||it.type!=='img') return; it.style.crop[k]=+$(id).value; $(id+'V').textContent=$(id).value+'%'; const w=it.w; it.h=w*itemAspect(it); invalidate(it); syncSelValues(); markDirty(); }); });
 $('invert').onchange=()=>{ const it=selItem(); if(it&&it.type==='img'){ it.style.invert=$('invert').checked; invalidate(it); } };
 document.querySelectorAll('#modeSeg button').forEach(b=>b.onclick=()=>{ const it=selItem(); if(!it||it.type!=='img') return; it.style.mode=b.dataset.mode; syncMode(); invalidate(it); });
