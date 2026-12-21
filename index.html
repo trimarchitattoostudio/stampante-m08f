@@ -123,13 +123,33 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 .panel{padding-top:2px}
 .noitem{color:var(--fg-3);font-size:14px;padding:12px 0}
 @media(min-width:900px) and (min-aspect-ratio:1/1){
-  .ed{display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr);gap:8px 16px}
+  .ed:not(#s-editor .ed){display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr);gap:8px 16px}
   .ed-top{grid-column:1 / -1}
   .ws-wrap{grid-column:1;grid-row:2;min-height:0}
   .ed-side{grid-column:2;grid-row:2;min-height:0}
   .ed-panels{max-height:none;flex:1 1 auto}
 }
 @media(max-height:560px){ .ed-panels{max-height:30vh} }
+/* v3.6: foglio a tutto schermo, barra in alto e menu in basso sopra il foglio */
+#s-editor.active{padding:0}
+#s-editor .ed{position:relative;display:block;height:100%;max-width:none}
+#s-editor .ws-wrap{position:absolute;inset:0;border:0;border-radius:0;min-height:0}
+#s-editor .ed-top{position:absolute;top:10px;left:10px;right:10px;z-index:4;pointer-events:none;justify-content:flex-end}
+#s-editor .ed-top>*{pointer-events:auto}
+#s-editor .ed-top .ed-title{display:none}
+#s-editor .ed-top .iconbtn,#s-editor .ed-top .btn{box-shadow:0 4px 18px rgba(0,0,0,.45)}
+#s-editor .badge{top:66px;left:10px}
+#s-editor .badge2{left:auto;right:10px}
+#s-editor .ed-side{position:absolute;left:10px;right:10px;bottom:10px;z-index:4;max-width:760px;margin:0 auto;gap:4px;padding:8px 10px 6px;border:1px solid var(--line-strong);border-radius:20px;background:rgba(17,17,19,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 10px 40px rgba(0,0,0,.55)}
+#s-editor .ed-handle{display:flex;justify-content:center;align-items:center;width:100%;min-height:22px;border:0;background:transparent;cursor:pointer;padding:0;margin:-4px 0 0}
+#s-editor .ed-handle span{width:44px;height:5px;border-radius:3px;background:var(--fg-3);opacity:.7}
+#s-editor .ed-tabs{border-bottom:0}
+#s-editor .ed-tabs button{min-height:48px}
+#s-editor .ed-side:not(.open) .ed-tabs button[aria-selected=true]{color:var(--fg-3);border-color:transparent}
+#s-editor .ed-side:not(.open) .ed-panels{display:none}
+#s-editor .ed-side.open .ed-panels{display:block;max-height:36vh;border-top:1px solid var(--line);padding-top:4px;overscroll-behavior:contain}
+@media(max-height:560px){ #s-editor .ed-side.open .ed-panels{max-height:34vh} }
+@media(prefers-reduced-motion:no-preference){ #s-editor .ed-side{transition:box-shadow .2s} }
 .grids{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px}
 .gridbtn{border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:8px 6px;cursor:pointer;color:var(--fg);display:flex;flex-direction:column;align-items:center;gap:4px;min-height:84px}
 .gridbtn[aria-pressed=true]{border-color:var(--gold);background:#1b1913}
@@ -322,7 +342,8 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
     <span class="badge" id="gridBadge"></span>
     <span class="badge badge2 hidden" id="selBadge"></span>
   </div>
-  <div class="ed-side">
+  <div class="ed-side" id="edSide">
+   <button class="ed-handle" id="edHandle" aria-label="Apri o chiudi i comandi" aria-expanded="false" aria-controls="edPanels"><span></span></button>
    <div class="tools" role="toolbar" aria-label="Strumenti">
     <button class="iconbtn add" id="tPick" aria-label="Aggiungi immagine" title="Immagine"><svg class="ico"><use href="#i-image"/></svg></button>
     <button class="iconbtn" id="tCam" aria-label="Scatta foto" title="Fotocamera"><svg class="ico"><use href="#i-camera"/></svg></button>
@@ -602,7 +623,7 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
     <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnExport">Esporta carte</button><button class="btn ghost sm" id="btnImport">Importa carte</button></div>
     <input type="file" id="fImport" accept="application/json,.json" class="sr" tabindex="-1">
   </div>
-  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.5 · software indipendente, non affiliato al produttore della stampante.</p>
+  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.6 · software indipendente, non affiliato al produttore della stampante.</p>
 </section>
 </main>
 
@@ -744,7 +765,10 @@ function fillSheetSel(){ const sel=document.getElementById('sheetSel'); if(!sel)
   sel.value=MODELS[MODEL].sheets[cur]||cur==='CUSTOM'?cur:'A4'; }
 fillSheetSel();
 let activePanel='p-sheet';
-document.querySelectorAll('.ed-tabs button').forEach(b=>b.addEventListener('click',()=>showPanel(b.dataset.panel)));
+function setSideOpen(o){ const s=document.getElementById('edSide'); if(!s) return; s.classList.toggle('open',o); const h=document.getElementById('edHandle'); if(h) h.setAttribute('aria-expanded',o); if(typeof resizeWs==='function' && current==='editor') requestAnimationFrame(resizeWs); }
+document.querySelectorAll('.ed-tabs button').forEach(b=>b.addEventListener('click',()=>{ const s=document.getElementById('edSide'), isOpen=s&&s.classList.contains('open');
+  if(isOpen && activePanel===b.dataset.panel){ setSideOpen(false); return; } showPanel(b.dataset.panel); setSideOpen(true); }));
+document.getElementById('edHandle')?.addEventListener('click',()=>{ const s=document.getElementById('edSide'); setSideOpen(!(s&&s.classList.contains('open'))); });
 function showPanel(id){
   activePanel=id;
   document.querySelectorAll('.ed-tabs button').forEach(x=>x.setAttribute('aria-selected', x.dataset.panel===id));
@@ -1018,11 +1042,11 @@ let procTimer=null;
 function scheduleProcess(){ clearTimeout(procTimer); procTimer=setTimeout(processVisible, 110); }
 function processVisible(){
   if(gesture) { scheduleProcess(); return; }
-  const ppm=clamp(view.k*view.dpr,0.8,DPM);
+  const ppm=DPM; // sempre i punti veri della stampa
   let changed=false;
   for(const it of P.items){ if(it.type!=='img') continue;
     const k=styleKey(it,ppm); if(it.cache.key===k) continue;
-    it.cache.bmp=renderItemBitmap(it,ppm,3.5e6); it.cache.key=k; changed=true; }
+    it.cache.bmp=renderItemBitmap(it,ppm,14e6); it.cache.key=k; changed=true; }
   if(changed) markDirty();
 }
 
@@ -1030,15 +1054,21 @@ function processVisible(){
 const ws=$('ws'), wctx=ws.getContext('2d');
 const view={ k:1, ox:0, oy:0, dpr:1, cw:0, ch:0 };
 function resizeWs(){
-  const wrap=$('wsWrap'), cw=wrap.clientWidth||340, ch=wrap.clientHeight||360, g=gridSize(), pad=0.07;
+  const wrap=$('wsWrap'), cw=wrap.clientWidth||340, ch=wrap.clientHeight||360, g=gridSize(), pad=0.03;
   view.dpr=Math.min(3,window.devicePixelRatio||1); view.cw=cw; view.ch=ch;
   ws.width=Math.round(cw*view.dpr); ws.height=Math.round(ch*view.dpr);
-  view.k=Math.min(cw/(g.GW*(1+2*pad)), (ch-30)/(g.GH*(1+2*pad)));
-  view.ox=(cw-g.GW*view.k)/2; view.oy=30+((ch-30)-g.GH*view.k)/2;
+  const side=document.getElementById('edSide'), top=document.querySelector('#s-editor .ed-top');
+  // il foglio resta grande: la misura si calcola col menu chiuso; col menu aperto il foglio scorre su per mostrare il disegno
+  const pan=document.getElementById('edPanels'), open=!!(side&&side.classList.contains('open'));
+  const sideH=side?side.offsetHeight:0, closedH=open&&pan?sideH-pan.offsetHeight:sideH;
+  const tIn=top?top.offsetHeight+44:30, ah=Math.max(120,ch-tIn-(closedH+18));
+  view.k=Math.min(cw/(g.GW*(1+2*pad)), ah/(g.GH*(1+2*pad)));
+  view.ox=(cw-g.GW*view.k)/2; view.oy=tIn+(ah-g.GH*view.k)/2;
+  if(open){ const vis=Math.max(80,ch-tIn-(sideH+18)), it=selItem(), ty=it?it.cy:g.GH/2; view.oy=Math.min(tIn, tIn+vis/2-ty*view.k); }
   scheduleProcess(); markDirty();
 }
 window.addEventListener('resize',()=>{ if(current==='editor') resizeWs(); });
-if(window.ResizeObserver) new ResizeObserver(()=>{ if(current==='editor') resizeWs(); }).observe($('wsWrap'));
+if(window.ResizeObserver){ const ro=new ResizeObserver(()=>{ if(current==='editor') resizeWs(); }); ro.observe($('wsWrap')); const es=document.getElementById('edSide'); if(es) ro.observe(es); }
 const toScr=(x,y)=>[view.ox+x*view.k, view.oy+y*view.k];
 const toMm=(sx,sy)=>[(sx-view.ox)/view.k, (sy-view.oy)/view.k];
 
@@ -1052,7 +1082,8 @@ function drawItem(ctx,it,s,alpha){
     const lines=it.text.split('\n'), lh=it.size*1.25*s; lines.forEach((l,i)=>ctx.fillText(l, 0, (i-(lines.length-1)/2)*lh));
   } else {
     const b=it.cache.bmp;
-    if(b){ ctx.imageSmoothingEnabled=true; ctx.drawImage(b, -it.w/2*s, -it.h/2*s, it.w*s, it.h*s); }
+    if(b){ const t=ctx.getTransform(), out=Math.hypot(t.a,t.b), bp=b.width/it.w; // px dello schermo e della stampa per mm
+      ctx.imageSmoothingEnabled = out < bp*0.98; ctx.imageSmoothingQuality='high'; ctx.drawImage(b, -it.w/2*s, -it.h/2*s, it.w*s, it.h*s); }
     else { ctx.filter='grayscale(1)'; ctx.drawImage(it.img, -it.w/2*s, -it.h/2*s, it.w*s, it.h*s); ctx.filter='none'; }
   }
   ctx.restore();
