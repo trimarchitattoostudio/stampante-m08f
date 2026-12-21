@@ -1,7 +1,7 @@
-# Trimarchi Stencil – app per AIMO T08FS (e M08F)
+# Trimarchi Stencil – app per AIMO T08FS, M08F e Fichero 6181
 
-**File dell'app:** `trimarchi-stencil.html` (versione 2.3, 26 ottobre 2026)
-**Stampante di Giovanni:** AIMO **T08FS** (impostata di default; la M08F si sceglie in Prova e avanzate → Stampante)
+**File dell'app:** `index.html` (versione 3.2, 21 dicembre 2026)
+**Stampante di Giovanni:** AIMO **T08FS** (impostata di default; la M08F e la **Fichero 6181** si scelgono in Prova e avanzate → Stampante. La Fichero viene riconosciuta da sola quando la colleghi)
 **Link:** https://deskinkgestionale.github.io/stampante-m08f/ (su iPhone/iPad aprirlo in Bluefy)
 
 ## Come aprirla
@@ -22,6 +22,21 @@
 - **Anti-pieghe** (Spento / Leggero / Forte) in Stampa: comando 1F 11 88 come ePrinter, oppure righe disegnate dall'app (Prova e avanzate)
 - **Scala 1:1**: il disegno a grandezza reale sullo schermo, con righelli in cm e i punti esatti della testina; misura stimata dal modello di iPhone/iPad, calibrabile con una carta di credito o un righello
 - Archivio con tutto il progetto (fogli, elementi, carta, intensità)
+
+## Fichero 6181 (Action) – versione 3.2
+- La Fichero 6181 è una AiYin A4: testina 204 mm (1632 punti, 203 dpi), Bluetooth servizio `18F0`, scrittura `2AF1`, risposte su `2AF0`.
+- Sequenza di stampa: `10 FF 10 00 nn` densità (0 chiaro, 1 normale, 2 forte) · `10 FF 84 02` tipo carta · 12 byte `00` sveglia · `10 FF FE 01` abilita · immagine `1D 76 30 00` · `10 FF F0 A0 00` avanza 20 mm · `10 FF FE 45` fine (la stampante risponde `AA`).
+- **Niente comando calore**: la forza si regola solo con la densità. Di default la densità della carta (1–15) diventa 3 livelli: 1–5 chiaro, 6–10 normale, 11–15 forte. In Prova e avanzate puoi passare a “Diretto, sperimentale” e stampare la scala 0 → 14 per vedere se la stampante accetta più livelli.
+- Anti-pieghe: sulla Fichero si fa sempre con le righe disegnate dall'app.
+- Prova carta: sulla Fichero si prova solo la densità (Calore e Densità × calore sono nascosti); ogni striscia è un lavoro di stampa separato.
+- Formati: A4 (area 204 × 290 mm), Lettera, A5.
+- Comandi ricavati dai progetti pubblici che documentano questa stampante (es. fichero_printer_WD, OricoBridge); il codice dell'app resta scritto da noi.
+
+## Da verificare alla prima prova con la Fichero
+1. Chiudi l'app Fichero, collega da Bluefy: in alto deve comparire “Riconosciuta: Fichero 6181”.
+2. In Prova e avanzate → Trova la stampa giusta, stampa la prova di densità su un foglio stencil: guarda se il foglio scorre dritto e se le linee sono abbastanza scure al livello forte.
+3. Se è chiara anche al livello forte, prova “Diretto, sperimentale” e ripeti la scala.
+4. Copia il registro e mandalo a Claude.
 
 ## Funzioni della versione 1.1 (sempre presenti)
 - Carica disegno da galleria, file, fotocamera (o incolla / trascina sul Mac)
@@ -55,3 +70,7 @@ L'app è scritta da zero: codice, testi e grafica sono nuovi. Dall'analisi di eP
 - 26/10: versione 2.1 – anteprima a grandezza reale (scala 1:1) con calibrazione
 - 26/10: versione 2.2 – editor ottimizzato per telefono e iPad, opacità, taglio visibile, anti-pieghe
 - 26/10: versione 2.3 – profilo stampante T08FS (formati, area stampabile, margini, anti-pieghe supportato)
+- 26/10: versione 2.4 – ricerca Bluetooth più robusta e guida in caso di errore
+- dicembre: versione 3.0 – nuova Home, navigazione e schermata di stampa
+- dicembre: versione 3.1 – nuova prova carta (calore, densità, densità × calore) con scelta della striscia migliore
+- 21/12: versione 3.2 – aggiunta la Fichero 6181 (Action) con riconoscimento automatico
