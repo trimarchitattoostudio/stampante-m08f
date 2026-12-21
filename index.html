@@ -412,7 +412,7 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
           <button data-mode="thresh" aria-pressed="false">Nero</button>
           <button data-mode="dither" aria-pressed="false">Puntinato</button>
         </div>
-        <p class="help" id="origHelp">La foto così com'è. La stampante fa solo punti neri: le sfumature diventano punti fitti.</p>
+        <p class="help" id="origHelp">Lo stencil così com'è: le linee scure escono nere piene, senza puntinato. Le sfumature grigie chiare spariscono e quelle scure diventano nere: se vuoi tenerle, usa “Puntinato”. Con “Regola → Luminosità” decidi quanto grigio diventa nero.</p>
         <div id="lineOpts">
           <label class="l" for="detail">Dettagli <output id="detailV">60</output></label><input id="detail" type="range" min="1" max="100" value="60">
           <label class="l" for="thick">Spessore linea <output id="thickV">1</output></label><input id="thick" type="range" min="0" max="4" value="1">
@@ -560,6 +560,9 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
       <select id="fichDens"><option value="tre">3 livelli come l'app Fichero (1–5 chiaro, 6–10 normale, 11–15 forte)</option><option value="diretto">Diretto, sperimentale (densità 1–15 → valore 0–14)</option></select>
       <label class="l" for="fichPaper">Fichero: tipo di carta</label>
       <select id="fichPaper"><option value="2">Rotolo / fogli singoli (02, come l'app Fichero)</option><option value="0">Con spazi tra le etichette (00)</option><option value="1">Con tacca nera (01)</option></select>
+      <label class="l" for="fichPace">Fichero: velocità di invio</label>
+      <select id="fichPace"><option value="20">Sicura (pausa 20 ms) · più lenta</option><option value="10" selected>Normale (10 ms)</option><option value="5">Fluida (5 ms)</option><option value="0">Massima (0 ms)</option></select>
+      <p class="help">Se la stampa va a scatti, la stampante aspetta i dati: prova “Fluida” o “Massima”. Se invece escono righe storte o mancanti, torna a “Normale” o “Sicura”.</p>
       <p class="help">La Fichero non ha il comando “calore”: la forza si regola solo con la densità, e la prova usa solo la densità. Prova in modalità “Diretto” per vedere quanti livelli accetta davvero la tua stampante.</p>
     </div>
   </div>
@@ -588,7 +591,7 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
     <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnExport">Esporta carte</button><button class="btn ghost sm" id="btnImport">Importa carte</button></div>
     <input type="file" id="fImport" accept="application/json,.json" class="sr" tabindex="-1">
   </div>
-  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.2.1 · software indipendente, non affiliato al produttore della stampante.</p>
+  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.3 · software indipendente, non affiliato al produttore della stampante.</p>
 </section>
 </main>
 
@@ -954,8 +957,8 @@ function processBits(it,W,H,scale){
   const op=(S.opacity??100)/100, toneModes=S.mode==='orig'||S.mode==='dither'; if(op<1&&toneModes) for(let i=0;i<g.length;i++) g[i]=255-(255-g[i])*op;
   if(S.sharp>0){ const bl=boxBlur(g,W,H,Math.max(1,Math.round(2*scale))), k=S.sharp/40; for(let i=0;i<g.length;i++) g[i]=clamp(g[i]+(g[i]-bl[i])*k,0,255); }
   const out=new Uint8Array(W*H);
-  if(S.mode==='orig'){ const e=Float32Array.from(g);
-    for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=y*W+x,o=e[i],n=o<128?0:255; out[i]=n?0:1; const er=o-n; if(x+1<W) e[i+1]+=er*7/16; if(y+1<H){ if(x>0) e[i+W-1]+=er*3/16; e[i+W]+=er*5/16; if(x+1<W) e[i+W+1]+=er/16; } }
+  if(S.mode==='orig'){ // il disegno com'è: ogni punto scuro diventa nero pieno, niente puntinato
+    for(let i=0;i<g.length;i++) out[i]=g[i]<128?1:0;
   } else if(S.mode==='thresh'){ for(let i=0;i<g.length;i++) out[i]=g[i]<S.thresh?1:0;
   } else if(S.mode==='dither'){ const e=Float32Array.from(g);
     for(let y=0;y<H;y++) for(let x=0;x<W;x++){ const i=y*W+x,o=e[i],n=o<128?0:255; out[i]=n?0:1; const er=(o-n)/8; if(x+1<W) e[i+1]+=er; if(x+2<W) e[i+2]+=er; if(y+1<H){ if(x>0) e[i+W-1]+=er; e[i+W]+=er; if(x+1<W) e[i+W+1]+=er; } if(y+2<H) e[i+2*W]+=er; }
@@ -1295,7 +1298,7 @@ $('btClose').onclick=()=>$('dlgBt').close();
 $('btCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('btErr').textContent+'\n'+$('log').innerText); toast('Copiato'); }catch{ toast('Seleziona e copia a mano'); } };
 async function send(bytes,onProg,delayMul){
   let size=clamp(parseInt($('chunk').value,10)||128,20,512), pause=Math.round(clamp(parseInt($('delay').value,10)||0,0,200)*(delayMul||1));
-  if(isAiyin()){ size=200; pause=Math.round(20*(delayMul||1)); } // la Fichero vuole pacchetti da 200 byte ogni 20 ms
+  if(isAiyin()){ size=200; pause=clamp(parseInt($('fichPace').value,10),0,40); if(isNaN(pause)) pause=10; } // Fichero: pacchetti da 200 byte, pausa scelta in Prova e avanzate
   const nr=writeChar.properties.writeWithoutResponse&&writeChar.writeValueWithoutResponse;
   for(let i=0;i<bytes.length;i+=size){ if(stopFlag) throw new Error('interrotta'); const part=bytes.slice(i,i+size);
     if(nr) await writeChar.writeValueWithoutResponse(part); else await writeChar.writeValue(part);
@@ -1318,7 +1321,7 @@ function addAntiWrinkle(b,W,H){ const aw=awLevel(), m=isAiyin()?'lines':$('awMet
 function packBitmap(bits,W,H,mirror){ const bpl=HEAD/8, out=new Uint8Array(bpl*H), off=Math.floor((HEAD-W)/2);
   for(let y=0;y<H;y++){ const o=y*W, ro=y*bpl; for(let x=0;x<W;x++){ if(bits[o+x]){ const X=mirror?HEAD-1-(off+x):off+x; if(X>=0&&X<HEAD) out[ro+(X>>3)]|=0x80>>(X&7); } } }
   return { data:out, bpl, off }; }
-function rasterBlocks(pk,H){ const blk=clamp(parseInt($('block').value,10)||255,16,4000), parts=[];
+function rasterBlocks(pk,H){ const blk=isAiyin()?65535:clamp(parseInt($('block').value,10)||255,16,4000), parts=[];
   for(let y=0;y<H;y+=blk){ const n=Math.min(blk,H-y); parts.push(new Uint8Array([0x1D,0x76,0x30,0x00,pk.bpl&255,pk.bpl>>8,n&255,n>>8])); parts.push(pk.data.subarray(y*pk.bpl,(y+n)*pk.bpl)); }
   return parts; }
 const concat=a=>{ let n=0; a.forEach(x=>n+=x.length); const o=new Uint8Array(n); let k=0; a.forEach(x=>{o.set(x,k);k+=x.length;}); return o; };
@@ -1455,7 +1458,7 @@ try{ testDefaults(); }catch(e){ log('Prova: '+e.message,'err'); }
 $('btnHex').onclick=async()=>{ const c=$('hex').value.replace(/[^0-9a-f]/gi,''); if(!c||c.length%2){ log('Esadecimale non valido','err'); return; } const b=new Uint8Array(c.match(/../g).map(x=>parseInt(x,16))); try{ await send(b); log('→ '+hex(b),'info'); }catch(e){ log('Errore: '+e.message,'err'); } };
 $('btnStatus').onclick=async()=>{ try{ for(const b of isAiyin()?[[0x10,0xFF,0x20,0xF0],[0x10,0xFF,0x50,0xF1],[0x10,0xFF,0x40]]:[[0x1F,0x11,0x08],[0x1F,0x11,0x07],[0x1F,0x11,0x09],[0x1F,0x11,0x11]]){ await send(new Uint8Array(b)); log('→ '+hex(b),'info'); await sleep(200); } }catch(e){ log('Errore: '+e.message,'err'); } };
 $('btnCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('log').innerText); toast('Registro copiato'); }catch{ toast('Seleziona e copia a mano'); } };
-['cmdVariant','chunk','delay','block','optInit','optFeed','speed','mirror','awMethod','fichDens','fichPaper'].forEach(id=>{ const el=$(id), v=store.get('opt_'+id,null); if(v!=null){ if(el.type==='checkbox') el.checked=v; else el.value=v; } el.addEventListener('change',()=>store.set('opt_'+id,el.type==='checkbox'?el.checked:el.value)); });
+['cmdVariant','chunk','delay','block','optInit','optFeed','speed','mirror','awMethod','fichDens','fichPaper','fichPace'].forEach(id=>{ const el=$(id), v=store.get('opt_'+id,null); if(v!=null){ if(el.type==='checkbox') el.checked=v; else el.value=v; } el.addEventListener('change',()=>store.set('opt_'+id,el.type==='checkbox'?el.checked:el.value)); });
 $('fichDens').addEventListener('change',()=>{ try{ testPlan(); }catch{} }); syncModelUI();
 
 /* ================= archivio (IndexedDB) ================= */
