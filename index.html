@@ -588,7 +588,7 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
     <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnExport">Esporta carte</button><button class="btn ghost sm" id="btnImport">Importa carte</button></div>
     <input type="file" id="fImport" accept="application/json,.json" class="sr" tabindex="-1">
   </div>
-  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.2 · software indipendente, non affiliato al produttore della stampante.</p>
+  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.2.1 · software indipendente, non affiliato al produttore della stampante.</p>
 </section>
 </main>
 
@@ -600,6 +600,23 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
   <button data-go="papers"><svg class="ico"><use href="#i-paper"/></svg>Carte</button>
 </nav>
 
+<dialog id="dlgBt" aria-labelledby="dlgBtH">
+  <div class="dh" id="dlgBtH">Collegamento non riuscito</div>
+  <div class="db">
+    <p class="help" style="color:var(--fg-2)">Prova in quest'ordine:</p>
+    <ol style="margin:8px 0 0;padding-left:20px;line-height:1.55;font-size:14.5px">
+      <li>Impostazioni dell'iPhone → <b>Bluefy</b> → attiva <b>Bluetooth</b>.</li>
+      <li>Centro di Controllo: <b>Bluetooth acceso</b> (icona blu).</li>
+      <li><b>Chiudi ePrinter e l'app Fichero</b> del tutto (scorri via l'app), altrimenti tengono occupata la stampante.</li>
+      <li>Se la stampante compare in Impostazioni → Bluetooth dell'iPhone, toccala e scegli <b>Dissocia questo dispositivo</b>.</li>
+      <li>Accendi la stampante e tienila vicina. Non collegarla dalle Impostazioni Bluetooth dell'iPhone: si collega solo da qui.</li>
+      <li>Chiudi Bluefy, riaprilo, ricarica la pagina e tocca <b>Collega</b>.</li>
+    </ol>
+    <p class="help" style="margin-top:12px">Dettaglio tecnico (mandalo a Claude se non si risolve):</p>
+    <p id="btErr" style="font:12px/1.4 ui-monospace,Menlo,monospace;background:#060607;border:1px solid var(--line);border-radius:8px;padding:8px;margin:4px 0 0;word-break:break-all"></p>
+  </div>
+  <div class="df"><button class="btn ghost" id="btCopy">Copia dettaglio</button><button class="btn gold" id="btClose">Ho capito</button></div>
+</dialog>
 <dialog id="dlgPaper" aria-labelledby="dlgPaperH">
   <form method="dialog" id="paperForm">
     <div class="dh" id="dlgPaperH">Carta</div>
@@ -1235,7 +1252,7 @@ async function connect(){
   if(!navigator.bluetooth){ toast('Bluetooth non disponibile in questo browser'); return; }
   if(device&&device.gatt.connected){ device.gatt.disconnect(); return; }
   try{ setConn('busy','Cerco…');
-    device=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:OPTIONAL_SERVICES});
+    device=await pickDevice();
     device.addEventListener('gattserverdisconnected',()=>{ writeChar=null; setConn('off','Collega'); log('Stampante disconnessa','err'); });
     log('Scelta: '+(device.name||'senza nome'),'info');
     if(/^(FICHERO|PeriPage|A4Printer)/i.test(device.name||'') && !isAiyin()) setModel('F6181',true);
@@ -1247,9 +1264,35 @@ async function connect(){
     writeChar=pref||fb; if(!writeChar) throw new Error('nessun canale di scrittura');
     if(isAiyin()){ try{ await send(new Uint8Array(12)); log('→ sveglia Fichero','info'); }catch{} }
     log('Scrivo su '+writeChar.uuid,'info'); setConn('on',device.name||'Collegata'); toast('Stampante collegata');
-  }catch(e){ log('Errore: '+e.message,'err'); setConn('off','Collega'); if(e.name!=='NotFoundError') toast('Collegamento non riuscito'); }
+  }catch(e){ log('Errore: '+(e.name||'')+' '+e.message,'err'); setConn('off','Collega');
+    if(e.name==='NotFoundError' && /cancel/i.test(e.message||'')) return;
+    showBtHelp(e); }
+}
+// prova più modi di aprire la ricerca: alcuni browser (Bluefy) rifiutano certe opzioni
+async function pickDevice(){
+  const prefixes=['FICHERO','PeriPage','A4Printer','T08','M08','AIMO','Q0','P8','Printer','PD','JD','MX','GT','YHK'];
+  const attempts=[
+    ()=>navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:OPTIONAL_SERVICES}),
+    ()=>navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:OPTIONAL_SERVICES.filter(x=>typeof x==='number')}),
+    ()=>navigator.bluetooth.requestDevice({acceptAllDevices:true}),
+    ()=>navigator.bluetooth.requestDevice({filters:prefixes.map(n=>({namePrefix:n})),optionalServices:OPTIONAL_SERVICES.filter(x=>typeof x==='number')})
+  ];
+  let last;
+  for(let i=0;i<attempts.length;i++){
+    try{ const d=await attempts[i](); if(i) log('Ricerca aperta con il metodo '+(i+1),'info'); return d; }
+    catch(e){ last=e; log('Tentativo '+(i+1)+': '+e.name+' '+e.message,'err');
+      if(e.name==='NotFoundError' || e.name==='SecurityError' || e.name==='NotAllowedError') throw e; }
+  }
+  throw last;
+}
+async function showBtHelp(e){
+  let avail=null; try{ avail=navigator.bluetooth.getAvailability? await navigator.bluetooth.getAvailability():null; }catch{}
+  $('btErr').textContent=`${e.name||'Errore'}: ${e.message||''}`+(avail===false?' · Bluetooth non disponibile':'');
+  $('dlgBt').showModal();
 }
 $('btnConn').onclick=connect;
+$('btClose').onclick=()=>$('dlgBt').close();
+$('btCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('btErr').textContent+'\n'+$('log').innerText); toast('Copiato'); }catch{ toast('Seleziona e copia a mano'); } };
 async function send(bytes,onProg,delayMul){
   let size=clamp(parseInt($('chunk').value,10)||128,20,512), pause=Math.round(clamp(parseInt($('delay').value,10)||0,0,200)*(delayMul||1));
   if(isAiyin()){ size=200; pause=Math.round(20*(delayMul||1)); } // la Fichero vuole pacchetti da 200 byte ogni 20 ms
