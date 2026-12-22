@@ -147,7 +147,17 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 #s-editor .ed-tabs button{min-height:48px}
 #s-editor .ed-side:not(.open) .ed-tabs button[aria-selected=true]{color:var(--fg-3);border-color:transparent}
 #s-editor .ed-side:not(.open) .ed-panels{display:none}
-#s-editor .ed-side.open .ed-panels{display:block;max-height:36vh;border-top:1px solid var(--line);padding-top:4px;overscroll-behavior:contain}
+#s-editor .ed-side.open .ed-panels{display:block;max-height:30vh;border-top:1px solid var(--line);padding-top:4px;overscroll-behavior:contain}
+#s-editor .ed-side.open .tools{display:none}
+@media(min-width:900px) and (min-aspect-ratio:1/1){
+  #s-editor .ed-side{left:auto;right:10px;top:10px;bottom:10px;width:370px;max-width:none;margin:0;display:flex;flex-direction:column}
+  #s-editor .ed-side .ed-handle{display:none}
+  #s-editor .ed-side .tools,#s-editor .ed-side.open .tools{display:flex;flex-wrap:wrap}
+  #s-editor .ed-side .ed-panels{display:block!important;max-height:none!important;flex:1 1 auto;min-height:0;border-top:1px solid var(--line)}
+  #s-editor .ed-side:not(.open) .ed-tabs button[aria-selected=true]{color:var(--gold);border-color:var(--gold)}
+  #s-editor .ed-top{right:390px}
+  #s-editor .badge2{right:390px}
+}
 @media(max-height:560px){ #s-editor .ed-side.open .ed-panels{max-height:34vh} }
 @media(prefers-reduced-motion:no-preference){ #s-editor .ed-side{transition:box-shadow .2s} }
 .grids{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px}
@@ -597,7 +607,7 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
       <label class="l" for="fichPaper">Fichero: tipo di carta</label>
       <select id="fichPaper"><option value="2">Rotolo / fogli singoli (02, come l'app Fichero)</option><option value="0">Con spazi tra le etichette (00)</option><option value="1">Con tacca nera (01)</option></select>
       <label class="l" for="fichPace">Fichero: velocità di invio</label>
-      <select id="fichPace"><option value="20">Sicura (pausa 20 ms) · più lenta</option><option value="10" selected>Normale (10 ms)</option><option value="5">Fluida (5 ms)</option><option value="0">Massima (0 ms)</option></select>
+      <select id="fichPace"><option value="30">Sicura (pausa 30 ms) · più lenta</option><option value="20" selected>Normale (20 ms)</option><option value="12">Fluida (12 ms)</option><option value="6">Massima (6 ms)</option></select>
       <p class="help">Se la stampa va a scatti, la stampante aspetta i dati: prova “Fluida” o “Massima”. Se invece escono righe storte o mancanti, torna a “Normale” o “Sicura”.</p>
       <p class="help">La Fichero non ha il comando “calore”: la forza si regola solo con la densità, e la prova usa solo la densità. Prova in modalità “Diretto” per vedere quanti livelli accetta davvero la tua stampante.</p>
     </div>
@@ -627,7 +637,7 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
     <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnExport">Esporta carte</button><button class="btn ghost sm" id="btnImport">Importa carte</button></div>
     <input type="file" id="fImport" accept="application/json,.json" class="sr" tabindex="-1">
   </div>
-  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.9 · software indipendente, non affiliato al produttore della stampante.</p>
+  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.10 · software indipendente, non affiliato al produttore della stampante.</p>
 </section>
 </main>
 
@@ -844,7 +854,7 @@ $('fImport').onchange=async e=>{ const f=e.target.files[0]; if(!f) return;
 
 /* ================= progetto: fogli + elementi ================= */
 const P = { sheet:'A4', customLen:300, cols:1, rows:1, overlap:0, marks:true, sheetNum:true, autoFit:true, items:[], sel:null, rec:null };
-const STYLE_DEFAULT = { oGain:50, oLo:40, oHi:230, pGrain:2, pMax:80, pShadow:40, pLight:40, pClar:30, pEdge:50, mode:'line', detail:60, thick:1, smooth:1, fill:0, thresh:128, invert:false, bright:0, contrast:0, sharp:0, opacity:100, crop:{l:0,r:0,t:0,b:0} };
+const STYLE_DEFAULT = { oGain:50, oLo:40, oHi:230, pGrain:2, pMax:80, pShadow:40, pLight:40, pClar:30, pEdge:50, mode:'orig', detail:60, thick:1, smooth:1, fill:0, thresh:128, invert:false, bright:0, contrast:0, sharp:0, opacity:100, crop:{l:0,r:0,t:0,b:0} };
 const sheetWmm=()=> P.sheet==='CUSTOM'?HEAD/DPM:SHEETS[P.sheet].w;
 const sheetHmm=()=> P.sheet==='CUSTOM'?P.customLen:SHEETS[P.sheet].h;
 const sheetLabel=()=> P.sheet==='CUSTOM'?`rotolo ${P.customLen} mm`:SHEETS[P.sheet].label;
@@ -1069,13 +1079,12 @@ function resizeWs(){
   view.dpr=Math.min(3,window.devicePixelRatio||1); view.cw=cw; view.ch=ch;
   ws.width=Math.round(cw*view.dpr); ws.height=Math.round(ch*view.dpr);
   const side=document.getElementById('edSide'), top=document.querySelector('#s-editor .ed-top');
-  // il foglio resta grande: la misura si calcola col menu chiuso; col menu aperto il foglio scorre su per mostrare il disegno
-  const pan=document.getElementById('edPanels'), open=!!(side&&side.classList.contains('open'));
-  const sideH=side?side.offsetHeight:0, closedH=open&&pan?sideH-pan.offsetHeight:sideH;
-  const tIn=top?top.offsetHeight+44:30, ah=Math.max(120,ch-tIn-(closedH+18));
-  view.k=Math.min(cw/(g.GW*(1+2*pad)), ah/(g.GH*(1+2*pad)));
-  view.ox=(cw-g.GW*view.k)/2; view.oy=tIn+(ah-g.GH*view.k)/2;
-  if(open){ const vis=Math.max(80,ch-tIn-(sideH+18)), it=selItem(), ty=it?it.cy:g.GH/2; view.oy=Math.min(tIn, tIn+vis/2-ty*view.k); }
+  // il foglio non viene mai coperto dai comandi: occupa tutto lo spazio libero
+  const wr=wrap.getBoundingClientRect(), sr=side?side.getBoundingClientRect():null, tIn=top?top.offsetHeight+44:30;
+  let ax=0, aw=cw, ah=ch-tIn;
+  if(sr&&sr.width){ if(sr.left-wr.left>cw*0.45){ aw=Math.max(120,sr.left-wr.left-10); } else { ah=Math.max(100,sr.top-wr.top-tIn-8); } }
+  view.k=Math.min(aw/(g.GW*(1+2*pad)), ah/(g.GH*(1+2*pad)));
+  view.ox=ax+(aw-g.GW*view.k)/2; view.oy=tIn+(ah-g.GH*view.k)/2;
   scheduleProcess(); markDirty();
 }
 window.addEventListener('resize',()=>{ if(current==='editor') resizeWs(); });
@@ -1093,7 +1102,7 @@ function drawItem(ctx,it,s,alpha){
     const lines=it.text.split('\n'), lh=it.size*1.25*s; lines.forEach((l,i)=>ctx.fillText(l, 0, (i-(lines.length-1)/2)*lh));
   } else {
     const b=it.cache.bmp;
-    if(b){ const t=ctx.getTransform(), out=Math.hypot(t.a,t.b), bp=b.width/it.w; // px dello schermo e della stampa per mm
+    if(b){ const t=ctx.getTransform(), out=Math.hypot(t.a,t.b)*s, bp=b.width/it.w; // px dello schermo e della stampa per mm
       ctx.imageSmoothingEnabled = out < bp*0.98; ctx.imageSmoothingQuality='high'; ctx.drawImage(b, -it.w/2*s, -it.h/2*s, it.w*s, it.h*s); }
     else { ctx.filter='grayscale(1)'; ctx.drawImage(it.img, -it.w/2*s, -it.h/2*s, it.w*s, it.h*s); ctx.filter='none'; }
   }
@@ -1373,7 +1382,7 @@ $('btClose').onclick=()=>$('dlgBt').close();
 $('btCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('btErr').textContent+'\n'+$('log').innerText); toast('Copiato'); }catch{ toast('Seleziona e copia a mano'); } };
 async function send(bytes,onProg,delayMul){
   let size=clamp(parseInt($('chunk').value,10)||128,20,512), pause=Math.round(clamp(parseInt($('delay').value,10)||0,0,200)*(delayMul||1));
-  if(isAiyin()){ size=200; pause=clamp(parseInt($('fichPace').value,10),0,40); if(isNaN(pause)) pause=10; } // Fichero: pacchetti da 200 byte, pausa scelta in Prova e avanzate
+  if(isAiyin()){ size=200; pause=clamp(parseInt($('fichPace').value,10),0,60); if(isNaN(pause)) pause=20; } // Fichero: pacchetti da 200 byte, pausa scelta in Prova e avanzate
   const nr=writeChar.properties.writeWithoutResponse&&writeChar.writeValueWithoutResponse;
   for(let i=0;i<bytes.length;i+=size){ if(stopFlag) throw new Error('interrotta'); const part=bytes.slice(i,i+size);
     if(nr) await writeChar.writeValueWithoutResponse(part); else await writeChar.writeValue(part);
@@ -1534,7 +1543,7 @@ try{ testDefaults(); }catch(e){ log('Prova: '+e.message,'err'); }
 $('btnHex').onclick=async()=>{ const c=$('hex').value.replace(/[^0-9a-f]/gi,''); if(!c||c.length%2){ log('Esadecimale non valido','err'); return; } const b=new Uint8Array(c.match(/../g).map(x=>parseInt(x,16))); try{ await send(b); log('→ '+hex(b),'info'); }catch(e){ log('Errore: '+e.message,'err'); } };
 $('btnStatus').onclick=async()=>{ try{ for(const b of isAiyin()?[[0x10,0xFF,0x20,0xF0],[0x10,0xFF,0x50,0xF1],[0x10,0xFF,0x40]]:[[0x1F,0x11,0x08],[0x1F,0x11,0x07],[0x1F,0x11,0x09],[0x1F,0x11,0x11]]){ await send(new Uint8Array(b)); log('→ '+hex(b),'info'); await sleep(200); } }catch(e){ log('Errore: '+e.message,'err'); } };
 $('btnCopy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('log').innerText); toast('Registro copiato'); }catch{ toast('Seleziona e copia a mano'); } };
-['cmdVariant','chunk','delay','block','optInit','optFeed','speed','mirror','awMethod','fichDens','fichPaper','fichPace'].forEach(id=>{ const el=$(id), v=store.get('opt_'+id,null); if(v!=null){ if(el.type==='checkbox') el.checked=v; else el.value=v; } el.addEventListener('change',()=>store.set('opt_'+id,el.type==='checkbox'?el.checked:el.value)); });
+['cmdVariant','chunk','delay','block','optInit','optFeed','speed','mirror','awMethod','fichDens','fichPaper','fichPace'].forEach(id=>{ const el=$(id), v=store.get('opt_'+(id==='fichPace'?'fichPace2':id),null); if(v!=null){ if(el.type==='checkbox') el.checked=v; else el.value=v; } el.addEventListener('change',()=>store.set('opt_'+(id==='fichPace'?'fichPace2':id),el.type==='checkbox'?el.checked:el.value)); });
 $('fichDens').addEventListener('change',()=>{ try{ testPlan(); }catch{} }); syncModelUI();
 
 /* ================= archivio (IndexedDB) ================= */
