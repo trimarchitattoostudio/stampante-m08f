@@ -627,7 +627,7 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
     <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnExport">Esporta carte</button><button class="btn ghost sm" id="btnImport">Importa carte</button></div>
     <input type="file" id="fImport" accept="application/json,.json" class="sr" tabindex="-1">
   </div>
-  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.8 · software indipendente, non affiliato al produttore della stampante.</p>
+  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.9 · software indipendente, non affiliato al produttore della stampante.</p>
 </section>
 </main>
 
@@ -1315,7 +1315,8 @@ function buildPrintPreview(){
 
 /* ================= bluetooth ================= */
 let device=null, writeChar=null, busy=false, stopFlag=false;
-const OPTIONAL_SERVICES=[0xff00,0xff10,0xae30,0xae00,0x18f0,0xfee7,0xe0ff,0xffe0,'49535343-fe7d-4ae5-8fa9-9fafd205e455','e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+const U16=n=>'0000'+n.toString(16).padStart(4,'0')+'-0000-1000-8000-00805f9b34fb'; // Bluefy vuole gli UUID scritti per intero
+const OPTIONAL_SERVICES=[0x18f0,0xff00,0xff10,0xae30,0xae00,0xfee7,0xe0ff,0xffe0].map(U16).concat(['49535343-fe7d-4ae5-8fa9-9fafd205e455','e7810a71-73ae-499d-8c15-faa9aef0c3f2']);
 if(!navigator.bluetooth) $('nobt').classList.remove('hidden');
 function setConn(state,txt){ const b=$('btnConn'); b.classList.toggle('on',state==='on'); b.classList.toggle('busy',state==='busy'); $('connTxt').textContent=txt;
   ['btnScale','btnHex','btnStatus'].forEach(id=>$(id).disabled=state!=='on'); updatePrintSummary(); }
@@ -1327,12 +1328,18 @@ async function connect(){
     device.addEventListener('gattserverdisconnected',()=>{ writeChar=null; setConn('off','Collega'); log('Stampante disconnessa','err'); });
     log('Scelta: '+(device.name||'senza nome'),'info');
     if(/^(FICHERO|PeriPage|A4Printer)/i.test(device.name||'') && !isAiyin()) setModel('F6181',true);
-    const server=await device.gatt.connect(), services=await server.getPrimaryServices(); let pref=null, fb=null;
+    const server=await device.gatt.connect(); let pref=null, fb=null, aiyFb=null;
+    // Fichero: canale giusto = servizio 18F0, scrittura 2AF1 (il canale "49535343" è più lento e si blocca)
+    if(isAiyin()){ try{ const sv=await server.getPrimaryService(U16(0x18f0)); pref=await sv.getCharacteristic(U16(0x2af1));
+        try{ const nt=await sv.getCharacteristic(U16(0x2af0)); await nt.startNotifications(); nt.addEventListener('characteristicvaluechanged',ev=>log('← '+hex(new Uint8Array(ev.target.value.buffer)),'in')); }catch{}
+        log('Fichero: canale 18F0 / 2AF1','info'); }catch(e){ log('Canale 18F0 non trovato: '+(e&&(e.message||e)),'err'); } }
+    const services=pref?[]:await server.getPrimaryServices();
     for(const s of services){ let chars=[]; try{ chars=await s.getCharacteristics(); }catch{ continue; }
-      for(const c of chars){ const p=c.properties; log('  '+s.uuid.slice(4,8)+' / '+c.uuid.slice(4,8)+' ['+[p.write&&'w',p.writeWithoutResponse&&'wnr',p.notify&&'n'].filter(Boolean).join(',')+']');
+      for(const c of chars){ const p=c.properties; log('  '+String(s.uuid)+' / '+String(c.uuid)+' ['+[p.write&&'w',p.writeWithoutResponse&&'wnr',p.notify&&'n'].filter(Boolean).join(',')+']');
+        if(p.writeWithoutResponse && !/49535343/i.test(c.uuid||'') && !aiyFb) aiyFb=c;
         if(p.notify||p.indicate){ try{ await c.startNotifications(); c.addEventListener('characteristicvaluechanged',ev=>log('← '+hex(new Uint8Array(ev.target.value.buffer)),'in')); }catch{} }
         if(p.write||p.writeWithoutResponse){ if((isAiyin()?/2af1/i:/ff02/i).test(c.uuid)&&!pref) pref=c; if(!fb) fb=c; } } }
-    writeChar=pref||fb; if(!writeChar) throw new Error('nessun canale di scrittura');
+    writeChar=pref||(isAiyin()&&aiyFb)||fb; if(!writeChar) throw new Error('nessun canale di scrittura');
     if(isAiyin()){ try{ await send(new Uint8Array(12)); log('→ sveglia Fichero','info'); }catch{} }
     log('Scrivo su '+writeChar.uuid,'info'); setConn('on',device.name||'Collegata'); toast('Stampante collegata');
   }catch(e){ log('Errore: '+(e.name||'')+' '+e.message,'err'); setConn('off','Collega');
@@ -1351,8 +1358,8 @@ async function pickDevice(){
   let last;
   for(let i=0;i<attempts.length;i++){
     try{ const d=await attempts[i](); if(i) log('Ricerca aperta con il metodo '+(i+1),'info'); return d; }
-    catch(e){ last=e; log('Tentativo '+(i+1)+': '+e.name+' '+e.message,'err');
-      if(e.name==='NotFoundError' || e.name==='SecurityError' || e.name==='NotAllowedError') throw e; }
+    catch(e){ last=e; log('Tentativo '+(i+1)+': '+(e&&e.name||'')+' '+(e&&(e.message||String(e))),'err');
+      if(e&&(e.name==='NotFoundError' || e.name==='SecurityError' || e.name==='NotAllowedError')) throw e; }
   }
   throw last;
 }
