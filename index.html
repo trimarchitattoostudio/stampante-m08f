@@ -637,7 +637,7 @@ h1.title{font-family:var(--font-display);font-weight:500;font-size:34px;line-hei
     <div class="row" style="margin-top:10px"><button class="btn ghost sm" id="btnExport">Esporta carte</button><button class="btn ghost sm" id="btnImport">Importa carte</button></div>
     <input type="file" id="fImport" accept="application/json,.json" class="sr" tabindex="-1">
   </div>
-  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.10 · software indipendente, non affiliato al produttore della stampante.</p>
+  <p class="help" style="text-align:center;margin-top:18px">Trimarchi Stencil · versione 3.11 · software indipendente, non affiliato al produttore della stampante.</p>
 </section>
 </main>
 
@@ -1317,8 +1317,13 @@ function buildPrintPreview(){
   const box=$('sheetPrev'); box.innerHTML=''; updatePrintSummary();
   if(!P.items.length) return;
   const rects=sheetRects(); box.style.gridTemplateColumns=`repeat(${P.cols},1fr)`;
-  const ppm=Math.min(2.2, 300/(rects[0].w*Math.max(1,P.cols/1.6)));
-  rects.forEach(r=>{ const c=composeSheet(r,ppm), s=sheetBits(c); const el=document.createElement('div'); el.className='sheet'+(s.any?'':' empty'); el.dataset.n=r.n; el.appendChild(c);
+  // anteprima = stampa: il foglio si compone con i punti veri della testina, poi si riduce alla misura dello schermo
+  const bmps=new Map(); P.items.forEach(it=>{ if(it.type==='img') bmps.set(it.id, printBitmap(it)); });
+  const dpr=Math.min(3,window.devicePixelRatio||1), boxW=(box.clientWidth||box.parentElement.clientWidth||900);
+  rects.forEach(r=>{ const big=composeSheet(r,DPM,bmps), s=sheetBits(big);
+    const tw=Math.min(big.width, Math.round(boxW/P.cols*dpr)), th=Math.round(big.height*tw/big.width), c=document.createElement('canvas'); c.width=tw; c.height=th;
+    const cx=c.getContext('2d'); cx.imageSmoothingEnabled=true; cx.imageSmoothingQuality='high'; cx.drawImage(big,0,0,tw,th); big.width=big.height=0;
+    const el=document.createElement('div'); el.className='sheet'+(s.any?'':' empty'); el.dataset.n=r.n; el.appendChild(c);
     const sp=document.createElement('span'); sp.textContent=s.any?String(r.n):`${r.n} · vuoto`; el.appendChild(sp); box.appendChild(el); });
 }
 
